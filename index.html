@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Scan and validate book barcodes, then export your numbered list to a TXT file.">
+<title>Book Barcode Scanner</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 15px;
+    background: #111111;
+    color: #e9e9e9;
+    --surface: #1b1b1b;
+    --line: #3b3b3b;
+    --muted: #b7b7b7;
+    --blue: #2867ee;
+    --green: #24b974;
+    --red: #f07777;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 280px; min-height: 100vh; padding: 20px; display: grid; place-items: start center; }
+  .app { width: min(100%, 780px); min-width: 0; background: var(--surface); border: 1px solid #363636; border-radius: 14px; padding: 20px; box-shadow: 0 10px 40px #0003; }
+  header { display: flex; align-items: center; gap: 10px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; line-height: 1.4; margin: 0; font-weight: 650; }
+  h2 { margin: 0; font-size: 15px; font-weight: 650; }
+  svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  header svg { width: 21px; height: 21px; }
+  label { font-weight: 600; }
+  .length-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+  .length-control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  input { min-width: 0; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; font: inherit; padding: 10px 11px; outline: none; transition: border-color .12s, box-shadow .12s; }
+  input:focus { border-color: #5082ef; box-shadow: 0 0 0 1px #5082ef; }
+  input[aria-invalid="true"] { border-color: var(--red); }
+  input::placeholder { color: #a9a9a9; opacity: 1; }
+  input[type="number"] { width: 76px; height: 43px; appearance: textfield; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .field-label { font-size: 13px; color: #c9c9c9; display: block; margin-bottom: 8px; }
+  #barcode-input { width: 100%; height: 52px; font-size: 16px; padding-inline: 14px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 7px 0 0; line-height: 1.5; }
+  .length-error { color: var(--red); font-size: 13px; margin: -6px 0 12px; }
+  .status-row { margin: 13px 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .status { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; min-width: 0; font-size: 14px; color: var(--green); }
+  .status svg { width: 16px; height: 16px; margin-top: 2px; }
+  .status[data-tone="error"] { color: var(--red); }
+  .status[data-tone="neutral"] { color: var(--muted); }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #eaeaea; background: transparent; border: 1px solid var(--line); border-radius: 7px; min-height: 41px; padding: 9px 12px; font: inherit; line-height: 1.3; cursor: pointer; white-space: nowrap; transition: background-color .12s, border-color .12s; }
+  button:hover:not(:disabled) { background: #292929; border-color: #606060; }
+  button:focus-visible { outline: 2px solid #7da4ff; outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .test-sound { font-size: 12px; min-height: 30px; padding: 5px 8px; color: #c7c7c7; border-color: transparent; }
+  .test-sound svg { width: 15px; height: 15px; }
+  .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .count-card { min-height: 78px; background: #080808; border: 1px solid #111; border-radius: 8px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .count-label { font-size: 13px; color: #c9c9c9; }
+  .count-value { font-size: 23px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #accepted-count { color: var(--green); }
+  #rejected-count { color: var(--red); }
+  .list-panel { border: 1px solid var(--line); border-radius: 9px; padding: 15px 12px 12px; }
+  .list-panel h2 { padding: 0 0 17px; border-bottom: 1px solid var(--line); }
+  .list-scroll { min-height: 255px; height: clamp(255px, 32vh, 365px); overflow: auto; scrollbar-color: #505050 transparent; scrollbar-width: thin; }
+  .barcodes { margin: 0; list-style: none; padding: 9px 0 2px; }
+  .barcode-row { display: grid; grid-template-columns: minmax(30px, max-content) minmax(0, 1fr) 34px; align-items: center; gap: 9px; min-height: 35px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .barcode-row:hover { background: #222; border-radius: 5px; }
+  .row-number { color: #c2c2c2; text-align: right; padding-right: 4px; }
+  .row-value { overflow-wrap: anywhere; user-select: text; }
+  .remove { border-color: transparent; min-height: 31px; padding: 5px; justify-self: end; color: #bcbcbc; }
+  .remove:hover:not(:disabled) { color: var(--red); background: #3a2323; border-color: transparent; }
+  .remove svg { width: 16px; height: 16px; }
+  .empty { color: #888; text-align: center; padding: 48px 15px; line-height: 1.5; font-size: 14px; }
+  .save-section { margin-top: 15px; }
+  .save-row { display: flex; align-items: center; gap: 8px; }
+  #save-name { flex: 1; height: 41px; font-size: 14px; }
+  .save-hint { font-size: 12px; color: var(--muted); line-height: 1.55; margin: 7px 0 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 19px; margin-top: 17px; border-top: 1px solid var(--line); }
+  .grow { flex: 1; }
+  .danger { color: var(--red); }
+  .danger:hover:not(:disabled) { background: #3a2323; border-color: #9f5353; }
+  .primary { border-color: var(--blue); background: var(--blue); color: white; font-weight: 550; }
+  .primary:hover:not(:disabled) { background: #3976fa; border-color: #3976fa; }
+  .storage-message { color: var(--red); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+  .privacy-note { color: #a0a0a0; font-size: 12px; line-height: 1.5; margin: 11px 0 0; }
+  [hidden] { display: none !important; }
+  @media (max-width: 520px) {
+    body { padding: 8px; }
+    .app { padding: 15px; }
+    header { padding-bottom: 16px; margin-bottom: 16px; }
+    .length-row { gap: 10px; }
+    .length-control { gap: 6px; }
+    input[type="number"] { width: 63px; }
+    .status-row { gap: 6px; }
+    .actions { gap: 7px; }
+    .actions button { padding-inline: 9px; font-size: 13px; }
+    .list-scroll { height: 265px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="app" aria-labelledby="app-title">
+  <header>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3H2v5m18-5h2v5M4 21H2v-5m18 5h2v-5M6 6v12m4-12v12m4-12v12m4-12v12"/></svg>
+    <h1 id="app-title">Book Barcode Scanner</h1>
+  </header>
+  <div class="length-row">
+    <label for="required-length">Required barcode length</label>
+    <div class="length-control"><input id="required-length" type="number" min="1" max="1024" step="1" value="10" aria-describedby="length-error"> <span>digits</span></div>
+  </div>
+  <p id="length-error" class="length-error" hidden>Enter a whole number from 1 to 1024.</p>
+  <label class="field-label" for="barcode-input">Barcode input</label>
+  <input id="barcode-input" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Click here to begin scanning..." aria-describedby="scan-hint" autofocus>
+  <p id="scan-hint" class="hint">Keep your cursor in this field while scanning books.</p>
+  <div class="status-row">
+    <div id="status" class="status" data-tone="success" role="status" aria-live="polite" aria-atomic="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path id="status-mark" d="m8 12 3 3 5-6"/></svg>
+      <span id="status-text">Ready to scan</span>
+    </div>
+    <button id="test-sound" class="test-sound" type="button" title="Play the incorrect-scan alert">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-6 5H3v4h2l6 5V5Zm4 4a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>Test sound
+    </button>
+  </div>
+  <div class="counts" aria-label="Scan totals">
+    <div class="count-card"><span class="count-label">Accepted scans</span><span id="accepted-count" class="count-value">0</span></div>
+    <div class="count-card"><span class="count-label">Rejected scans</span><span id="rejected-count" class="count-value">0</span></div>
+  </div>
+  <section class="list-panel" aria-labelledby="list-title">
+    <h2 id="list-title">Scanned barcodes</h2>
+    <div id="list-scroll" class="list-scroll" tabindex="0" aria-label="Scanned barcode list">
+      <ol id="barcodes" class="barcodes"></ol>
+      <div id="empty-list" class="empty">No barcodes scanned yet.</div>
+    </div>
+  </section>
+  <section class="save-section" aria-label="Save to text file">
+    <label class="field-label" for="save-name">Save location / filename</label>
+    <div class="save-row">
+      <input id="save-name" type="text" value="BookScans.txt" autocomplete="off" spellcheck="false" aria-describedby="save-hint">
+      <button id="browse" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3V7Z"/><path d="m3 19 3-6h15"/></svg>Browse
+      </button>
+    </div>
+    <p class="save-hint" id="save-hint">Choose a filename, then save your numbered barcode list.</p>
+  </section>
+  <div class="actions">
+    <button id="clear-all" class="danger" type="button" disabled>Clear all</button>
+    <button id="undo-last" type="button" disabled>Undo last</button>
+    <span class="grow" aria-hidden="true"></span>
+    <button id="save" class="primary" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l3 3v15H4V3Z"/><path d="M8 3v6h8V3M8 21v-8h8v8"/></svg>Save to TXT
+    </button>
+  </div>
+  <p class="privacy-note" id="storage-note">Scans are kept in this browser until you clear them. Nothing is uploaded.</p>
+  <p id="storage-warning" class="storage-message" hidden>Session recovery is unavailable in this browser. Save your scans before closing or refreshing.</p>
+  <audio id="error-sound" preload="auto" src="data:audio/wav;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"></audio>
+</main>
+<script>
+'use strict';
+(() => {
+  const MAX_LENGTH = 1024;
+  const STORAGE_KEY = 'book-barcode-scanner.v1:' + location.pathname;
+  const DEFAULT_FILENAME = 'BookScans.txt';
+  const $ = id => document.getElementById(id);
+  const lengthInput = $('required-length');
+  const barcodeInput = $('barcode-input');
+  const list = $('barcodes');
+  const listScroll = $('list-scroll');
+  const saveName = $('save-name');
+  const saveButton = $('save');
+  const browseButton = $('browse');
+  const clearButton = $('clear-all');
+  const undoButton = $('undo-last');
+  const sound = $('error-sound');
+  const canPickFile = () => window.isSecureContext && typeof window.showSaveFilePicker === 'function';
+  let fileHandle = null;
+  let busy = false;
+  let fallbackOnly = !canPickFile();
+  let storageAvailable = true;
+  let barcodes = [];
+  let rejected = 0;
+  let nextId = 0;
+  let preferredLength = 10;
+  let exportedSignature = null;
+  let soundAttempt = 0;
+  let statusVersion = 0;
+
+  function validLength(value) {
+    return Number.isInteger(value) && value >= 1 && value <= MAX_LENGTH;
+  }
+  function isNumericBarcode(value) {
+    // Barcodes are strings, not numbers: preserve leading zeroes.
+    return typeof value === 'string' && value.length > 0 && !/[^0-9]/.test(value);
+  }
+  function getLength() {
+    const value = lengthInput.valueAsNumber;
+    const valid = validLength(value) && /^[0-9]+$/.test(lengthInput.value);
+    lengthInput.setAttribute('aria-invalid', String(!valid));
+    $('length-error').hidden = valid;
+    return valid ? value : null;
+  }
+  function getFileName() {
+    let name = saveName.value.trim() || DEFAULT_FILENAME;
+    // The browser deliberately exposes a filename rather than the absolute path.
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(name) || /^\.+$/.test(name)) {
+      throw new Error('Enter a valid filename without folder paths or special characters.');
+    }
+    if (!/\.txt$/i.test(name)) name += '.txt';
+    if (name.length > 240) throw new Error('The filename is too long.');
+    return name;
+  }
+  function setStatus(message, tone = 'success') {
+    statusVersion++;
+    $('status').dataset.tone = tone;
+    $('status-text').textContent = message;
+    $('status-mark').setAttribute('d', tone === 'error' ? 'M12 7v6m0 4h.01' : tone === 'neutral' ? 'M12 11v5m0-9h.01' : 'm8 12 3 3 5-6');
+  }
+  function focusScanner() {
+    if (!busy) barcodeInput.focus({ preventScroll: true });
+  }
+  function updateControls() {
+    $('accepted-count').textContent = barcodes.length;
+    $('rejected-count').textContent = rejected;
+    $('empty-list').hidden = barcodes.length > 0;
+    clearButton.disabled = busy || (barcodes.length === 0 && rejected === 0);
+    undoButton.disabled = busy || barcodes.length === 0;
+    saveButton.disabled = busy || barcodes.length === 0;
+    browseButton.disabled = busy;
+    lengthInput.disabled = busy;
+    barcodeInput.disabled = busy;
+    saveName.disabled = busy;
+  }
+  function updateSaveMode() {
+    browseButton.hidden = fallbackOnly;
+    $('save-hint').textContent = fallbackOnly
+      ? 'Choose a filename. Your browser will download the TXT file or ask where to save it.'
+      : fileHandle
+        ? 'Save location selected. Save to TXT will write to this file.'
+        : 'Browse to select a file, or choose a location when saving.';
+  }
+  function signature() {
+    return JSON.stringify(barcodes.map(item => item.value));
+  }
+  function markStorageUnavailable() {
+    storageAvailable = false;
+    $('storage-warning').hidden = false;
+    $('storage-note').textContent = 'Barcode data stays on this device. Nothing is uploaded.';
+  }
+  function persist() {
+    if (!storageAvailable) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        requiredLength: preferredLength,
+        filename: saveName.value,
+        barcodes: barcodes.map(item => item.value),
+        rejected,
+        exportedSignature
+      }));
+    } catch { markStorageUnavailable(); }
+  }
+  function restore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (validLength(saved.requiredLength)) {
+        preferredLength = saved.requiredLength;
+        lengthInput.value = String(preferredLength);
+      }
+      if (typeof saved.filename === 'string' && saved.filename.length <= 240) saveName.value = saved.filename;
+      if (Array.isArray(saved.barcodes)) {
+        barcodes = saved.barcodes.filter(item => isNumericBarcode(item) && item.length <= MAX_LENGTH)
+          .map(value => ({ id: ++nextId, value }));
+      }
+      if (Number.isSafeInteger(saved.rejected) && saved.rejected >= 0) rejected = saved.rejected;
+      if (typeof saved.exportedSignature === 'string') exportedSignature = saved.exportedSignature;
+    } catch { markStorageUnavailable(); }
+  }
+  function makeRow(item, index) {
+    const row = document.createElement('li');
+    row.className = 'barcode-row';
+    row.dataset.id = String(item.id);
+    const number = document.createElement('span');
+    number.className = 'row-number';
+    number.textContent = `${index + 1}.`;
+    const value = document.createElement('span');
+    value.className = 'row-value';
+    value.textContent = item.value;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.setAttribute('aria-label', `Remove scan ${index + 1}: ${item.value}`);
+    remove.title = 'Remove this scan';
+    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13m-7 4v5m4-5v5"/></svg>';
+    row.append(number, value, remove);
+    return row;
+  }
+  function renderAll() {
+    const fragment = document.createDocumentFragment();
+    barcodes.forEach((item, index) => fragment.append(makeRow(item, index)));
+    list.replaceChildren(fragment);
+    updateControls();
+  }
+  function playError() {
+    const attempt = ++soundAttempt;
+    const statusAtStart = statusVersion;
+    // play() is called directly from the scanner's Enter key event or Test sound click,
+    // satisfying browser rules that require the user to interact before playing audio.
+    sound.pause();
+    sound.currentTime = 0;
+    return sound.play().then(() => true).catch(() => {
+      if (attempt === soundAttempt && statusAtStart === statusVersion) {
+        const previous = $('status-text').textContent;
+        setStatus(`${previous} Audio blocked or unavailable; check your audio settings.`, 'error');
+      }
+      return false;
+    });
+  }
+  function processScan() {
+    if (busy) return;
+    const value = barcodeInput.value;
+    barcodeInput.value = '';
+    if (value.length === 0) { focusScanner(); return; }
+    const required = getLength();
+    if (required === null || value.length !== required || !isNumericBarcode(value)) {
+      rejected++;
+      updateControls();
+      persist();
+      if (required === null) setStatus('Scan rejected — set a valid required barcode length first.', 'error');
+      else if (!isNumericBarcode(value)) setStatus(`Scan rejected — expected ${required} digits only.`, 'error');
+      else setStatus(`Scan rejected — expected ${required} digits, received ${value.length}.`, 'error');
+      void playError();
+    } else {
+      const item = { id: ++nextId, value };
+      barcodes.push(item);
+      list.append(makeRow(item, barcodes.length - 1));
+      listScroll.scrollTop = listScroll.scrollHeight;
+      updateControls();
+      persist();
+      setStatus('Barcode accepted — ready for the next scan.');
+    }
+    focusScanner();
+  }
+  function removeItem(id, message) {
+    if (busy) return;
+    const index = barcodes.findIndex(item => item.id === id);
+    if (index < 0) return;
+    barcodes.splice(index, 1);
+    // Recreate rows to keep the visible and exported numbering consecutive.
+    renderAll();
+    persist();
+    focusScanner();
+    setStatus(message, 'neutral');
+  }
+  function txtContents(values) {
+    return values.map((value, index) => `${index + 1}. ${value}`).join('\r\n') + '\r\n';
+  }
+  function makeBlob(values) {
+    return new Blob([txtContents(values)], { type: 'text/plain;charset=utf-8' });
+  }
+  function download(blob, filename) {
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+  }
+  function chooseFile(filename) {
+    return window.showSaveFilePicker({
+      suggestedName: filename,
+      types: [{ description: 'Text files', accept: { 'text/plain': ['.txt'] } }],
+      excludeAcceptAllOption: true
+    });
+  }
+  function handlePickerFailure(error) {
+    if (error.name === 'AbortError') {
+      setStatus('File selection cancelled.', 'neutral');
+      return 'cancelled';
+    }
+    if (error.name === 'SecurityError' || error.name === 'NotSupportedError' || error.name === 'NotAllowedError') {
+      fallbackOnly = true;
+      fileHandle = null;
+      updateSaveMode();
+      setStatus('File picker unavailable. Use Save to TXT to download instead.', 'neutral');
+      return 'fallback';
+    }
+    setStatus(`Could not open the file picker: ${error.message || 'Unknown error'}`, 'error');
+    return 'error';
+  }
+  async function browse() {
+    if (busy || fallbackOnly) return;
+    let filename;
+    try { filename = getFileName(); }
+    catch (error) { setStatus(error.message, 'error'); saveName.focus(); return; }
+    busy = true;
+    updateControls();
+    try {
+      fileHandle = await chooseFile(filename);
+      saveName.value = fileHandle.name;
+      persist();
+      updateSaveMode();
+      setStatus('Save location selected.', 'neutral');
+    } catch (error) { handlePickerFailure(error); }
+    finally { busy = false; updateControls(); focusScanner(); }
+  }
+  async function save() {
+    if (busy || barcodes.length === 0) return;
+    let filename;
+    try { filename = getFileName(); }
+    catch (error) { setStatus(error.message, 'error'); saveName.focus(); return; }
+    const values = barcodes.map(item => item.value);
+    const exported = JSON.stringify(values);
+    const blob = makeBlob(values);
+    busy = true;
+    updateControls();
+    try {
+      saveName.value = filename;
+      if (!fallbackOnly) {
+        if (!fileHandle) {
+          try { fileHandle = await chooseFile(filename); }
+          catch (error) {
+            // No automatic download after cancellation or a denied picker. The next
+            // explicit Save click will use the download fallback if necessary.
+            handlePickerFailure(error);
+            return;
+          }
+          saveName.value = fileHandle.name;
+          updateSaveMode();
+        }
+        let writable;
+        try {
+          writable = await fileHandle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+        } catch (error) {
+          if (writable) { try { await writable.abort(); } catch {} }
+          if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+            fileHandle = null;
+            fallbackOnly = true;
+            updateSaveMode();
+          }
+          setStatus('Could not save the file. Choose a new location or try Save to TXT again.', 'error');
+          return;
+        }
+        exportedSignature = exported;
+        persist();
+        setStatus(`Saved ${values.length} barcode${values.length === 1 ? '' : 's'} to ${fileHandle.name}.`);
+      } else {
+        download(blob, filename);
+        persist();
+        // Download APIs cannot report whether the user cancelled or finished saving.
+        setStatus(`Download requested: ${filename}. Check your browser downloads.`);
+      }
+    } catch (error) { setStatus(`Export failed: ${error.message || 'Unknown error'}`, 'error'); }
+    finally { busy = false; updateControls(); focusScanner(); }
+  }
+
+  barcodeInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      if (!event.repeat) processScan();
+    }
+  });
+  lengthInput.addEventListener('input', () => {
+    const length = getLength();
+    if (length !== null) { preferredLength = length; persist(); }
+  });
+  lengthInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); if (getLength() !== null) focusScanner(); }
+  });
+  saveName.addEventListener('input', () => {
+    fileHandle = null;
+    updateSaveMode();
+    persist();
+  });
+  $('test-sound').addEventListener('click', () => {
+    const version = statusVersion;
+    void playError().then(played => { if (played && statusVersion === version) setStatus('Error sound played.', 'neutral'); });
+    focusScanner();
+  });
+  list.addEventListener('click', event => {
+    const button = event.target.closest('.remove');
+    if (button) removeItem(Number(button.closest('.barcode-row').dataset.id), 'Scan removed.');
+  });
+  undoButton.addEventListener('click', () => {
+    if (barcodes.length) removeItem(barcodes[barcodes.length - 1].id, 'Last scan removed.');
+  });
+  clearButton.addEventListener('click', () => {
+    if (busy || !window.confirm('Clear all accepted barcodes and the rejected scan count?')) { focusScanner(); return; }
+    barcodes = [];
+    rejected = 0;
+    exportedSignature = null;
+    fileHandle = null;
+    updateSaveMode();
+    renderAll();
+    persist();
+    focusScanner();
+    setStatus('All scans cleared — ready to scan.');
+  });
+  browseButton.addEventListener('click', browse);
+  saveButton.addEventListener('click', save);
+  window.addEventListener('beforeunload', event => {
+    if (!storageAvailable && barcodes.length && signature() !== exportedSignature) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  restore();
+  renderAll();
+  updateSaveMode();
+  getLength();
+  if (barcodes.length) setStatus(`Restored ${barcodes.length} scan${barcodes.length === 1 ? '' : 's'} from this browser.`);
+  focusScanner();
+})();
+</script>
+</body>
+</html>
